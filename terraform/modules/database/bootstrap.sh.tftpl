@@ -1,0 +1,159 @@
+#!/bin/bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+export AWS_DEFAULT_REGION='${region}'
+apt-get update
+apt-get install -y curl unzip jq unattended-upgrades
+curl -fsSLo /tmp/awscli.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+unzip -q /tmp/awscli.zip -d /tmp
+/tmp/aws/install
+rm -rf /tmp/aws /tmp/awscli.zip
+systemctl enable --now unattended-upgrades
+# Use the separately provisioned EBS disk. Never format an existing filesystem.
+disk=""
+for i in $(seq 1 90); do
+  disk=$(lsblk -dpno NAME,TYPE | awk '$2=="disk" {print $1}' | grep -v "$(lsblk -no PKNAME "$(findmnt -nro SOURCE /)" | sed 's|^|/dev/|')" | head -n1 || true)
+  [ -b "$disk" ] && break
+  sleep 2
+done
+[ -b "$disk" ]
+blkid "$disk" || mkfs.ext4 "$disk"
+mkdir -p /srv/mysql-data /var/lib/mysql
+uuid=$(blkid -s UUID -o value "$disk")
+echo "UUID=$uuid /srv/mysql-data ext4 defaults,nofail 0 2" >> /etc/fstab
+mount /srv/mysql-data
+mkdir -p /srv/mysql-data/mysql
+echo "/srv/mysql-data/mysql /var/lib/mysql none bind 0 0" >> /etc/fstab
+mount /var/lib/mysql
+apt-get install -y mysql-server
+cat >/etc/mysql/mysql.conf.d/99-project.cnf <<'EOF'
+[mysqld]
+bind-address=0.0.0.0
+server-id=${server_id}
+log_bin=mysql-bin
+binlog_format=ROW
+gtid_mode=ON
+enforce_gtid_consistency=ON
+log_replica_updates=ON
+binlog_expire_logs_seconds=604800
+innodb_buffer_pool_size=256M
+mysqlx=0
+EOF
+systemctl restart mysql
+get_secret() {
+  aws ssm get-parameter --name "${param}/$1" --with-decryption --query Parameter.Value --output text
+}
+umask 077
+for key in db-admin db-rw db-ro replication; do
+  get_secret "$key" > "/root/$key"
+done
+admin=$(cat /root/db-admin)
+rw=$(cat /root/db-rw)
+ro=$(cat /root/db-ro)
+repl=$(cat /root/replication)
+mysql <<SQL
+SET SESSION sql_log_bin=0;
+INSTALL COMPONENT 'file://component_validate_password';
+SET PERSIST validate_password.length = ${password_length};
+SET PERSIST validate_password.policy = 'MEDIUM';
+SET PERSIST validate_password.special_char_count = 1;
+SQL
+if [ '${role}' = primary ]; then
+  mysql <<SQL
+CREATE DATABASE IF NOT EXISTS campus;
+CREATE TABLE IF NOT EXISTS campus.items (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  description TEXT NOT NULL,
+  created_at DATETIME NOT NULL,
+  attachment_key VARCHAR(300),
+  attachment_name VARCHAR(200),
+  attachment_type VARCHAR(100)
+);
+CREATE USER 'admin'@'%' IDENTIFIED BY '$admin';
+CREATE USER 'app_rw'@'%' IDENTIFIED BY '$rw';
+CREATE USER 'app_ro'@'%' IDENTIFIED BY '$ro';
+CREATE USER 'replication'@'%' IDENTIFIED BY '$repl';
+GRANT ALL PRIVILEGES ON campus.* TO 'admin'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON campus.* TO 'app_rw'@'%';
+GRANT SELECT ON campus.* TO 'app_ro'@'%';
+GRANT REPLICATION SLAVE ON *.* TO 'replication'@'%';
+SQL
+else
+  # Do not put replica-local GTIDs into the source position.
+  mysql -e 'RESET MASTER'
+  mysql <<SQL
+CHANGE REPLICATION SOURCE TO SOURCE_HOST='${primary}', SOURCE_USER='replication', SOURCE_PASSWORD='$repl', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1, SOURCE_CONNECT_RETRY=10;
+START REPLICA;
+SET PERSIST read_only=ON;
+SET PERSIST super_read_only=ON;
+SQL
+fi
+# Backup only a writable primary (also works after replica promotion).
+cat >/usr/local/sbin/project-backup <<'EOF'
+#!/bin/bash
+set -euo pipefail
+export AWS_DEFAULT_REGION='${region}'
+[ "$(mysql -NBe 'SELECT @@global.read_only')" = 0 ] || exit 0
+umask 077
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+mysqldump --single-transaction --set-gtid-purged=OFF --no-tablespaces campus | gzip > "$tmp"
+aws s3 cp "$tmp" "s3://${bucket}/backups/$(date -u +%Y%m%dT%H%M%SZ).sql.gz" --only-show-errors
+EOF
+cat >/usr/local/sbin/project-snapshot <<'EOF'
+#!/bin/bash
+set -euo pipefail
+export AWS_DEFAULT_REGION='${region}'
+token=$(curl -fsS -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)
+id=$(curl -fsS -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/instance-id)
+volume=$(aws ec2 describe-volumes --filters Name=attachment.instance-id,Values="$id" Name=attachment.device,Values=/dev/sdf --query 'Volumes[0].VolumeId' --output text)
+aws ec2 create-snapshot --volume-id "$volume" --description '${prefix} data disk' --tag-specifications "ResourceType=snapshot,Tags=[{Key=Project,Value=${prefix}},{Key=Name,Value=${prefix}-mysql-${role}}]" --query SnapshotId --output text
+cutoff=$(date -u -d '${retention} days ago' +%FT%TZ)
+aws ec2 describe-snapshots --owner-ids self --filters Name=tag:Project,Values=${prefix} Name=tag:Name,Values=${prefix}-mysql-${role} --query "Snapshots[?StartTime<='$cutoff'].SnapshotId" --output text | tr '\t' '\n' | while read -r snapshot; do
+  [ -z "$snapshot" ] || aws ec2 delete-snapshot --snapshot-id "$snapshot"
+done
+EOF
+chmod 700 /usr/local/sbin/project-{backup,snapshot}
+cat >/etc/systemd/system/project-backup.service <<'EOF'
+[Unit]
+Description=Conference Papers MySQL logical backup
+After=mysql.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/project-backup
+EOF
+cat >/etc/systemd/system/project-backup.timer <<'EOF'
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=${backup_minutes}min
+[Install]
+WantedBy=timers.target
+EOF
+cp /etc/systemd/system/project-backup.service /etc/systemd/system/project-snapshot.service
+sed -i 's/project-backup/project-snapshot/' /etc/systemd/system/project-snapshot.service
+sed 's/OnUnitActiveSec=.*$/OnUnitActiveSec=60min/' /etc/systemd/system/project-backup.timer > /etc/systemd/system/project-snapshot.timer
+# DB metrics and logs
+wget -q https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb -O /tmp/cw.deb
+dpkg -i /tmp/cw.deb
+cat >/opt/aws/amazon-cloudwatch-agent/etc/project.json <<'EOF'
+{"metrics":{"namespace":"ConferencePapers","append_dimensions":{"InstanceId":"$${aws:InstanceId}"},"metrics_collected":{"mem":{"measurement":["mem_used_percent"]},"disk":{"measurement":["used_percent"],"resources":["/srv/mysql-data"]}}},"logs":{"logs_collected":{"files":{"collect_list":[{"file_path":"/var/log/mysql/error.log","log_group_name":"/${prefix}/mysql","log_stream_name":"${role}"}]}}}}
+EOF
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:/opt/aws/amazon-cloudwatch-agent/etc/project.json
+cat >/usr/local/sbin/project-db-metrics <<'EOF'
+#!/bin/bash
+set -euo pipefail
+export AWS_DEFAULT_REGION='${region}'
+lag=$(mysql -e 'SHOW REPLICA STATUS\G' | awk '/Seconds_Behind_Source:/ {print $2}')
+[ -z "$lag" ] && lag=0
+[ "$lag" = NULL ] && lag=86400
+connections=$(mysql -NBe "SHOW GLOBAL STATUS LIKE 'Threads_connected'" | awk '{print $2}')
+disk=$(df -P /srv/mysql-data | awk 'NR==2 {gsub("%","",$5); print $5}')
+aws cloudwatch put-metric-data --namespace '${prefix}' --metric-data "MetricName=ReplicationLag,Dimensions=[{Name=Role,Value=${role}}],Value=$lag,Unit=Seconds" "MetricName=Connections,Dimensions=[{Name=Role,Value=${role}}],Value=$connections,Unit=Count" "MetricName=DiskUsed,Dimensions=[{Name=Role,Value=${role}}],Value=$disk,Unit=Percent"
+EOF
+chmod 700 /usr/local/sbin/project-db-metrics
+echo 'PATH=/usr/local/bin:/usr/bin:/bin' >/etc/cron.d/project-db-metrics
+echo '* * * * * root /usr/local/sbin/project-db-metrics' >>/etc/cron.d/project-db-metrics
+systemctl daemon-reload
+systemctl enable --now project-backup.timer project-snapshot.timer
+touch /var/lib/project-db-ready

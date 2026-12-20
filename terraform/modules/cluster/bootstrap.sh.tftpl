@@ -1,0 +1,66 @@
+#!/bin/bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+export AWS_DEFAULT_REGION='${region}'
+apt-get update
+apt-get install -y curl unzip jq unattended-upgrades
+curl -fsSLo /tmp/awscli.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+unzip -q /tmp/awscli.zip -d /tmp
+/tmp/aws/install
+rm -rf /tmp/aws /tmp/awscli.zip
+systemctl enable --now unattended-upgrades
+token=$(curl -fsS -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)
+zone=$(curl -fsS -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/placement/availability-zone)
+umask 077
+mkdir -p /etc/rancher/k3s
+aws ssm get-parameter --name "${param}/k3s-token" --with-decryption --query Parameter.Value --output text >/etc/rancher/k3s/join-token
+chmod 400 /etc/rancher/k3s/join-token
+cat >/etc/rancher/k3s/config.yaml <<EOF
+token-file: /etc/rancher/k3s/join-token
+node-label:
+- topology.kubernetes.io/zone=$zone
+- conference-role=${role}
+EOF
+if [ '${role}' = server ]; then
+  cat >>/etc/rancher/k3s/config.yaml <<'EOF'
+write-kubeconfig-mode: "0600"
+disable:
+- traefik
+- servicelb
+node-taint:
+- "node-role.kubernetes.io/control-plane=true:NoSchedule"
+EOF
+  curl -fsSL https://get.k3s.io | INSTALL_K3S_EXEC=server sh -
+  # System metrics-server needs to be scheduled on workers.
+  mkdir -p /opt/conference
+  cat >/opt/conference/config.env <<'EOF'
+AWS_DEFAULT_REGION=${region}
+PREFIX=${prefix}
+PARAM_PREFIX=${param}
+BUCKET=${bucket}
+REPOSITORY=${repository}
+DB_HOST=${db_host}
+THEME="${theme}"
+HPA_TARGET=${hpa}
+PASSWORD_LENGTH=${password_length}
+EOF
+  chmod 600 /opt/conference/config.env
+  cat >/usr/local/sbin/project-registry-auth <<'EOF'
+#!/bin/bash
+set -euo pipefail
+source /opt/conference/config.env
+export AWS_DEFAULT_REGION
+k3s kubectl create namespace conference --dry-run=client -o yaml | k3s kubectl apply -f -
+# Build Docker config from stdin to avoid passing the token as a process argument.
+aws ecr get-login-password | python3 -c 'import sys,json,base64; server=sys.argv[1]; token=base64.b64encode(("AWS:"+sys.stdin.read().strip()).encode()).decode(); print(json.dumps({"auths":{server:{"auth":token}}}))' "$(echo "$REPOSITORY" | cut -d/ -f1)" |
+  k3s kubectl -n conference create secret generic registry-auth --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=/dev/stdin --dry-run=client -o yaml |
+  k3s kubectl apply -f -
+EOF
+  chmod 700 /usr/local/sbin/project-registry-auth
+  echo 'PATH=/usr/local/bin:/usr/bin:/bin' >/etc/cron.d/project-registry-auth
+  echo '0 */6 * * * root /usr/local/sbin/project-registry-auth' >>/etc/cron.d/project-registry-auth
+else
+  echo "server: https://${server_ip}:6443" >>/etc/rancher/k3s/config.yaml
+  curl -fsSL https://get.k3s.io | INSTALL_K3S_EXEC=agent sh -
+fi
+touch /var/lib/project-k3s-ready

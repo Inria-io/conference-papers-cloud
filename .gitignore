@@ -18,3 +18,9 @@ data/
 # keys
 *.pem
 *.key
+
+# Terraform plans may contain generated secrets and private keys.
+*.tfplan
+crash.log
+crash.*.log
+docs/evidence/private/

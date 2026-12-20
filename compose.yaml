@@ -2,8 +2,8 @@
 # Terraform, a secret manager, a monitoring stack) is your project work.
 #
 #   cp .env.example .env               # then edit the values
-#   docker compose up --build          # app + PostgreSQL
-#   docker compose --profile mysql up --build        (set DB_URL to MySQL in .env)
+#   docker compose up --build          # app + MySQL
+#   MySQL is active by default. PostgreSQL is optional and requires changing dependencies.
 #   docker compose --profile clickhouse up --build   (set CLICKHOUSE_URL in .env)
 #   docker compose --profile monitoring up --build   (Prometheus :9090, Grafana :3000)
 
@@ -17,16 +17,14 @@ services:
     volumes:
       - uploads:/app/data/uploads
     depends_on:
-      postgres:
-        condition: service_healthy
       mysql:
         condition: service_healthy
-        required: false
       clickhouse:
         condition: service_healthy
         required: false
 
   postgres:
+    profiles: ["postgres"]
     image: postgres:17.6
     environment:
       POSTGRES_DB: campus
@@ -40,7 +38,6 @@ services:
       retries: 10
 
   mysql:
-    profiles: ["mysql"]
     image: mysql:8.4.6
     environment:
       MYSQL_DATABASE: campus

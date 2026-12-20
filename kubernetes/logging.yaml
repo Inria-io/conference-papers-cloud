@@ -1,0 +1,69 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit
+  namespace: conference
+data:
+  fluent-bit.conf: |
+    [SERVICE]
+        Flush 5
+        Log_Level info
+        Parsers_File /fluent-bit/etc/parsers.conf
+    [INPUT]
+        Name tail
+        Path /var/log/containers/conference-papers-*_conference_app-*.log
+        Tag conference.app
+        Parser cri
+        Mem_Buf_Limit 10MB
+        Skip_Long_Lines On
+        Read_from_Head True
+    [OUTPUT]
+        Name cloudwatch_logs
+        Match conference.*
+        region __REGION__
+        log_group_name /__PREFIX__/app
+        log_stream_prefix pod-
+        auto_create_group false
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluent-bit
+  namespace: conference
+spec:
+  selector:
+    matchLabels:
+      app: fluent-bit
+  template:
+    metadata:
+      labels:
+        app: fluent-bit
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        conference-role: agent
+      containers:
+        - name: fluent-bit
+          image: public.ecr.aws/aws-observability/aws-for-fluent-bit:stable
+          args: ["-c", "/fluent-bit/custom/fluent-bit.conf"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 40Mi
+            limits:
+              cpu: 150m
+              memory: 100Mi
+          volumeMounts:
+            - name: config
+              mountPath: /fluent-bit/custom
+              readOnly: true
+            - name: logs
+              mountPath: /var/log
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: fluent-bit
+        - name: logs
+          hostPath:
+            path: /var/log

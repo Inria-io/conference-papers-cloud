@@ -1,0 +1,176 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: conference
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: conference-config
+  namespace: conference
+data:
+  APP_NAME: "Conference Papers"
+  APP_OWNER: "Inria Kalalo"
+  DATABASE_AUTO_CREATE: "false"
+  DB_URL: 'mysql+pymysql://app_rw:${DB_PASSWORD}@__DB_HOST__:3306/campus'
+  STORAGE_BACKEND: "s3"
+  BUCKET: "__BUCKET__"
+  AWS_DEFAULT_REGION: "__REGION__"
+  PASSWORD_MIN_LENGTH: "15"
+  SECRET_KEY_FILE: /run/secrets/SECRET_KEY
+  DB_PASSWORD_FILE: /run/secrets/DB_PASSWORD
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: conference-papers
+  namespace: conference
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: conference-papers
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: conference-papers
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: registry-auth
+      nodeSelector:
+        conference-role: agent
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: conference-papers
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: protect-secrets
+          image: "__IMAGE__"
+          command: ["python", "-c", "import os, shutil; from pathlib import Path; [shutil.copyfile(f, Path('/run/secrets') / f.name) for f in Path('/source').iterdir() if not f.name.startswith('.')]; [os.chmod(f, 0o400) for f in Path('/run/secrets').iterdir()]"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: secret-source
+              mountPath: /source
+              readOnly: true
+            - name: secret-files
+              mountPath: /run/secrets
+      containers:
+        - name: app
+          image: "__IMAGE__"
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: conference-config
+          env:
+            - name: GIT_SHA
+              value: "__TAG__"
+            - name: APP_VERSION
+              value: "__TAG__"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 120Mi
+            limits:
+              cpu: 500m
+              memory: 350Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: secret-files
+              mountPath: /run/secrets
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+      volumes:
+        - name: secret-source
+          secret:
+            secretName: conference-secrets
+            defaultMode: 0444
+        - name: secret-files
+          emptyDir:
+            medium: Memory
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: conference-papers
+  namespace: conference
+spec:
+  type: NodePort
+  externalTrafficPolicy: Cluster
+  selector:
+    app: conference-papers
+  ports:
+    - port: 80
+      targetPort: http
+      nodePort: 30080
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: conference-papers
+  namespace: conference
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: conference-papers
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: conference-papers
+  namespace: conference
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: conference-papers

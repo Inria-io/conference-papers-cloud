@@ -35,6 +35,7 @@ class Settings:
     log_level: str
     log_format: str
     password_min_length: int
+    database_auto_create: bool = True
 
     @property
     def db_engine(self) -> str:
@@ -85,5 +86,6 @@ def load_settings() -> Settings:
         secret_key=secret_key,
         log_level=(env("LOG_LEVEL", "INFO") or "INFO").upper(),
         log_format=(env("LOG_FORMAT", "json") or "json").lower(),
-        password_min_length=int(env("PASSWORD_MIN_LENGTH", "12") or 12),
+        password_min_length=int(env("PASSWORD_MIN_LENGTH", "15") or 15),
+        database_auto_create=(env("DATABASE_AUTO_CREATE", "true") or "true").lower() == "true",
     )

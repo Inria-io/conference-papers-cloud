@@ -1,0 +1,37 @@
+flowchart TB
+    U[User] -->|HTTPS| ALB[Public ALB across two zones]
+    subgraph VPC["VPC 10.101.0.0/16"]
+      subgraph A["AZ A"]
+        PA["Public 10.101.1.0/24 NAT + ALB"]
+        WA["Private app 10.101.11.0/24 K3s server + worker"]
+        DA["Private DB 10.101.21.0/24 MySQL primary"]
+      end
+      subgraph B["AZ B"]
+        PB["Public 10.101.2.0/24 ALB"]
+        WB["Private app 10.101.12.0/24 K3s worker"]
+        DB["Private DB 10.101.22.0/24 MySQL replica"]
+      end
+      ALB --> WA
+      ALB --> WB
+      WA --> DA
+      WB --> DA
+      DA -->|GTID replication 3306| DB
+      WA -.-> PA
+      WB -.-> PA
+      DA -.-> PA
+      DB -.-> PA
+    end
+    WA --> S3["Private S3 attachments / backups"]
+    WB --> S3
+    DA --> S3
+    SSM["Parameter Store SecureString"] --> WA
+    SSM --> DA
+    ECR["ECR immutable image"] --> WA
+    ECR --> WB
+    GH["GitHub Actions"] --> ECR
+    GH -->|SSM Run Command| WA
+    MON["CloudWatch alarms / metrics / logs"]
+    WA --> MON
+    WB --> MON
+    DA --> MON
+    DB --> MON

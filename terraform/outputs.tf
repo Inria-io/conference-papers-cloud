@@ -1,0 +1,9 @@
+output "repository_url" { value = module.storage.repository }
+output "bucket" { value = module.storage.bucket }
+output "endpoint" { value = module.cluster.endpoint }
+output "server_id" { value = module.cluster.server_id }
+output "db_instances" { value = module.database.instances }
+output "db_primary_ip" { value = module.database.primary_ip }
+output "db_replica_ip" { value = module.database.replica_ip }
+output "worker_asg" { value = module.cluster.asg }
+output "zones" { value = local.config.zones }

@@ -9,7 +9,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -65,7 +65,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        db.create_schema()
+        if settings.database_auto_create:
+            db.create_schema()
         app.state.analytics = Analytics(settings.clickhouse_url, settings.app_owner)
         log.info("started", extra={"event": "startup"})
         log.info("db=%s storage=%s version=%s", settings.db_engine, settings.storage_backend, settings.app_version)
@@ -109,6 +110,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             f"<h1>{html.escape(settings.app_name)}</h1>"
             f"<p>Owner: <b>{html.escape(settings.app_owner)}</b></p>"
             f"<p>Version {html.escape(settings.app_version)} · served by {html.escape(HOSTNAME)}</p>"
+            '<p><a href="/docs">Manage conference papers using the API</a></p>'
+            '<p><a href="/api/items">View stored papers</a> · <a href="/readyz">System readiness</a></p>'
         )
 
     @app.get("/info")
@@ -206,6 +209,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             item = get_or_404(s, item_id)
             if not item.attachment_key:
                 raise HTTPException(404, "no attachment")
+            if settings.storage_backend == "s3":
+                return RedirectResponse(
+                    storage.signed_url(item.attachment_key, item.attachment_name or "paper"),
+                    status_code=307,
+                )
             data = storage.get(item.attachment_key)
             headers = {"content-disposition": f'attachment; filename="{item.attachment_name}"'}
             return Response(data, media_type=item.attachment_type or "application/octet-stream", headers=headers)

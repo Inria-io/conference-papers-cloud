@@ -1,0 +1,57 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ApplicationObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::ci-kalalo-inriaaltje-3388-ACCOUNT_ID/items/*"
+      ]
+    },
+    {
+      "Sid": "StorageReadiness",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket"
+      ],
+      "Resource": [
+        "arn:aws:s3:::ci-kalalo-inriaaltje-3388-ACCOUNT_ID"
+      ]
+    },
+    {
+      "Sid": "AppSecrets",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter"
+      ],
+      "Resource": [
+        "arn:aws:ssm:us-east-1:ACCOUNT_ID:parameter/ci-kalalo-inriaaltje-3388/db-rw",
+        "arn:aws:ssm:us-east-1:ACCOUNT_ID:parameter/ci-kalalo-inriaaltje-3388/app-key"
+      ]
+    },
+    {
+      "Sid": "RegistryPull",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:BatchCheckLayerAvailability"
+      ],
+      "Resource": [
+        "arn:aws:ecr:us-east-1:ACCOUNT_ID:repository/ci-kalalo-inriaaltje-3388-app"
+      ]
+    },
+    {
+      "Sid": "RegistryAuthorization",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:GetAuthorizationToken"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

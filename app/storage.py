@@ -38,6 +38,16 @@ class S3Storage:
     def get(self, key: str) -> bytes:
         return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
 
+    def signed_url(self, key: str, filename: str, expires: int = 60) -> str:
+        from urllib.parse import quote
+
+        disposition = "attachment; filename*=UTF-8''" + quote(filename, safe="")
+        return self.client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": self.bucket, "Key": key, "ResponseContentDisposition": disposition},
+            ExpiresIn=expires,
+        )
+
     def check(self) -> bool:
         try:
             self.client.head_bucket(Bucket=self.bucket)
