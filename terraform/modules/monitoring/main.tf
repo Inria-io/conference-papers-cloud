@@ -17,6 +17,10 @@ resource "aws_cloudwatch_log_group" "logs" {
   name              = "/${local.c.prefix}/${each.key}"
   retention_in_days = local.c.retention
 }
+resource "aws_sns_topic" "alerts" {
+  count = local.c.enabled ? 1 : 0
+  name  = "${local.c.prefix}-alerts"
+}
 resource "aws_cloudwatch_metric_alarm" "alerts" {
   for_each            = local.alerts
   alarm_name          = "${local.c.prefix}-${each.key}"
@@ -30,6 +34,8 @@ resource "aws_cloudwatch_metric_alarm" "alerts" {
   threshold           = each.value.threshold
   dimensions          = each.value.dimensions
   treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts[0].arn]
+  ok_actions          = [aws_sns_topic.alerts[0].arn]
 }
 resource "aws_cloudwatch_query_definition" "request" {
   name            = "${local.c.prefix}/request-id"

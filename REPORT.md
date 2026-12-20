@@ -136,11 +136,11 @@ Docker multi-stage non-root image uses FastAPI. ECR immutable SHA tags and scan-
 
 ## 11. Infrastructure as Code
 
-Terraform modules: network, security, storage, database, cluster, monitoring. Terraform state will be protected on the student's local device and excluded from git. The lock file records signed provider versions. Variant values in terraform.tfvars.example and local terraform.tfvars. Terraform init and validate completed locally. The full architecture mock plan test passed (one test, no AWS resources). Docker Compose configuration parsing succeeded; ten local Python tests passed and Ruff lint/format checks passed. Actual apply/destroy/reapply timing is pending.
+Terraform modules: network, security, storage, database, cluster, monitoring. Terraform state will be protected on the student's local device and excluded from git. The lock file records signed provider versions. Variant values in terraform.tfvars.example and local terraform.tfvars. Terraform init and validate completed locally. The full architecture mock plan test passed (one test, no AWS resources). Docker Compose configuration parsing succeeded; ten local Python tests passed and Ruff lint/format checks passed. See docs/evidence/local-validation.txt for the test and validation output. Actual apply/destroy/reapply timing is pending.
 
 ## 12. Monitoring and logging
 
-Terraform defines the CloudWatch dashboard, EC2 CPU >60, ALB target 5xx >20/min, unhealthy targets >0, replica lag >300 sec, primary disk >80% alarms. The application metrics collector publishes request rate, errors, mean latency, Pod restarts, HPA replicas and node CPU/RAM. Fluent Bit ships app container logs; CloudWatch agent ships MySQL logs. Logs Insights request-ID query is included. A live deployment is needed for graphs and an alarm firing and resolving.
+Terraform defines the CloudWatch dashboard, EC2 CPU >60, ALB target 5xx >20/min, unhealthy targets >0, replica lag >300 sec, primary disk >80% alarms. The application metrics collector publishes request rate, errors, mean latency, Pod restarts, HPA replicas and node CPU/RAM. Fluent Bit ships app container logs; CloudWatch agent ships MySQL logs. Logs Insights request-ID query is included. Alarm and recovery actions publish to a project SNS topic. A live deployment is needed for graphs, an alarm firing and resolving, and notification subscription verification.
 
 ## 13. High availability, Well-Architected and cost
 

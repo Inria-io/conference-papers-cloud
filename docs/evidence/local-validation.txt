@@ -1,0 +1,20 @@
+LOCAL VALIDATION — no AWS resource deployment
+Project: ci-kalalo-inriaaltje-3388
+Python tests (SQLite test fixture, not live MySQL):
+..........                                                               [100%]
+10 passed, 2 warnings in 1.71s
+Ruff lint:
+All checks passed!
+Ruff format:
+10 files already formatted
+Terraform formatting and validation:
+Success! The configuration is valid.
+
+Terraform mock plan (no AWS calls):
+tests\architecture.tftest.hcl... in progress
+  run "full_architecture_plan"... pass
+tests\architecture.tftest.hcl... tearing down
+tests\architecture.tftest.hcl... pass
+
+Success! 1 passed, 0 failed.
+Docker Compose config syntax: PASS (live Docker Engine unavailable in this session).
