@@ -14,11 +14,27 @@ resource "terraform_data" "bucket" {
     script  = "${path.module}/manage_bucket.py"
   }
   provisioner "local-exec" {
-    command = "python \"${self.input.script}\" ensure \"${self.input.name}\" \"${self.input.region}\" \"${self.input.account}\" \"${self.input.prefix}\""
+    interpreter = ["python"]
+    command     = self.input.script
+    environment = {
+      PROJECT_BUCKET_ACTION  = "ensure"
+      PROJECT_BUCKET_NAME    = self.input.name
+      PROJECT_BUCKET_REGION  = self.input.region
+      PROJECT_BUCKET_ACCOUNT = self.input.account
+      PROJECT_BUCKET_PREFIX  = self.input.prefix
+    }
   }
   provisioner "local-exec" {
-    when    = destroy
-    command = "python \"${self.input.script}\" delete \"${self.input.name}\" \"${self.input.region}\" \"${self.input.account}\" \"${self.input.prefix}\""
+    when        = destroy
+    interpreter = ["python"]
+    command     = self.input.script
+    environment = {
+      PROJECT_BUCKET_ACTION  = "delete"
+      PROJECT_BUCKET_NAME    = self.input.name
+      PROJECT_BUCKET_REGION  = self.input.region
+      PROJECT_BUCKET_ACCOUNT = self.input.account
+      PROJECT_BUCKET_PREFIX  = self.input.prefix
+    }
   }
 }
 resource "aws_s3_bucket_public_access_block" "data" {

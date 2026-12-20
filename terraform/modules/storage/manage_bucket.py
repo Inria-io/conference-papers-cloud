@@ -1,7 +1,9 @@
 """Manage only the project S3 bucket without requesting Object Lock APIs."""
 import argparse
 import json
+import os
 import subprocess
+import sys
 
 
 def run(*args, check=True):
@@ -23,7 +25,14 @@ def main():
     parser.add_argument("region")
     parser.add_argument("account")
     parser.add_argument("prefix")
-    args = parser.parse_args()
+    if len(sys.argv) == 1:
+        arguments = [
+            os.environ[f"PROJECT_BUCKET_{field}"]
+            for field in ("ACTION", "NAME", "REGION", "ACCOUNT", "PREFIX")
+        ]
+        args = parser.parse_args(arguments)
+    else:
+        args = parser.parse_args()
     if args.bucket != f"{args.prefix}-{args.account}" or not args.prefix.startswith("ci-"):
         raise SystemExit("Unexpected bucket name")
     identity = run("sts", "get-caller-identity", "--region", args.region)
