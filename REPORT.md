@@ -1,6 +1,6 @@
 # CSS4005 Final Project Report
 
-**WORKING DRAFT — cloud deployment and measured evidence pending.** This report records the implementation and intended checks. The AWS Learner Lab deployment has not been authorized, so the cloud results, presentation demo and final submission remain incomplete.
+**WORKING DRAFT - full AWS deployment and measured cloud evidence pending.** Partial infrastructure was created in AWS Learner Lab, then removed at the student's request to stop additional credit use. Verified local application and CI results are included. Cloud drill results, the full demo and final submission remain incomplete.
 
 ## 0. Cover
 
@@ -13,7 +13,7 @@
 | Track | AWS Academy Learner Lab |
 | Region | us-east-1 planned; two available AZs selected by Terraform |
 | Repository | https://github.com/Inria-io/conference-papers-cloud |
-| Demo video | Pending live deployment |
+| Demo video | Local demo possible; full cloud demo pending |
 | Submission date | Pending |
 
 ## 1. Variant applied
@@ -81,7 +81,7 @@ Ubuntu 24.04 VMs use EC2 launch templates with encrypted root disk, IMDSv2, auto
 
 Kubernetes secret values are fetched from SSM at deploy time and copied to 0400 files by a non-root init container. K3s join token is read from the encrypted parameter.
 
-Evidence pending: node list, zones, deployment status, HPA, rollout history, systemd, open ports, pod and node failure drills.
+The initial EC2 launch was rejected because security groups were specified at the instance level alongside a network interface. The launch templates were corrected to configure subnet, private IP and security groups on the primary interface. The corrected mock plan passed; the paid apply was stopped for budget reasons. Evidence pending: node list, zones, deployment status, HPA, rollout history, systemd, open ports, pod and node failure drills.
 
 ## 5. Load balancing and auto scaling
 
@@ -91,15 +91,15 @@ Evidence pending: load graphs, target state, TLS inspection, pod replacement, wo
 
 ## 6. Storage
 
-S3 bucket is account-scoped using the personal prefix, public access blocked, versioning and AES-256 encryption enabled. The initial Learner Lab apply created the bucket but failed on the provider�s prohibited Object Lock configuration read. The base bucket lifecycle is managed by a Terraform-triggered AWS CLI helper using permitted APIs; native Terraform resources configure security, versioning and retention. The existing bucket was confirmed accessible; successful recovery is pending. Attachment objects transition to STANDARD_IA after 30 days and noncurrent versions expire after 14 days. Logical backups expire after 14 days. The application's S3 download returns a 60-second signed URL. MySQL uses its own encrypted data EBS volume and hourly snapshots.
+S3 bucket is account-scoped using the personal prefix, public access blocked, versioning and AES-256 encryption enabled. The initial Learner Lab apply created the bucket but failed on the provider’s prohibited Object Lock configuration read. The base bucket lifecycle is managed by a Terraform-triggered AWS CLI helper using permitted APIs; native Terraform resources configure security, versioning and retention. The existing bucket was confirmed accessible; successful recovery is pending. Attachment objects transition to STANDARD_IA after 30 days and noncurrent versions expire after 14 days. Logical backups expire after 14 days. The application's S3 download returns a 60-second signed URL. MySQL uses its own encrypted data EBS volume and hourly snapshots.
 
-Evidence pending: bucket settings, presigned access and expiry, disk and snapshots.
+S3 was created under the project prefix. The AWS CLI confirmed the bucket was accessible, AES256 encryption was enabled and all four public access block flags were true. Terraform created versioning, lifecycle, encryption and public access block resources before the EC2 error. The student later authorized cleanup. Presigned access, expiry, DB data disks and snapshots remain untested.
 
 ## 7. Self-hosted database
 
 MySQL primary 10.101.21.10 and replica 10.101.22.10, GTID asynchronous replication. Admin owns the campus schema, app_rw has only SELECT/INSERT/UPDATE/DELETE, app_ro only SELECT; replication has REPLICATION SLAVE. Bootstrap creates tables before app starts. MySQL validate_password MEDIUM, length 15, one special character. Logical backup runs every 30 minutes and snapshots every hour. Backup scripts retain 14 days. The replica can be promoted after the primary is fenced.
 
-Evidence pending: actual version, SHOW REPLICA STATUS, denied grants, weak password rejection, dump/restore duration, measured data loss and RTO, restore and failover.
+Local Docker MySQL 8.4.6 and the FastAPI app ran successfully. Readiness returned true for database and local storage. Live local CRUD, PDF upload/download SHA256 equality, and app password policy (minimum 15 characters with symbol) were verified; see docs/evidence/local-live.txt. Actual cloud MySQL version, replica status, grants, DB-level password rejection, restore and failover remain untested.
 
 | Responsibility | Self-hosted MySQL | RDS MySQL |
 |---|---|---|
@@ -119,16 +119,16 @@ Evidence pending: effective policy, IAM restrictions, secret access, file permis
 
 ## 9. Containers and CI/CD
 
-Docker multi-stage non-root image uses FastAPI. ECR immutable SHA tags and scan-on-push. GitHub Actions verifies lint and tests, Terraform validate, gitleaks history, Trivy config and CRITICAL image gate before pushing. Deployment downloads an artifact and calls SSM Run Command, waits for readiness, rolls back if rollout fails. Deployment requires DEPLOY_ENABLED=true and short-lived lab credentials. Workflow and local implementation are prepared; cloud deployment and actual green/failing CI evidence need verification.
+Docker multi-stage non-root image uses FastAPI. ECR immutable SHA tags and scan-on-push. GitHub Actions verifies lint and tests, Terraform validate, gitleaks history, Trivy config and CRITICAL image gate before pushing. Deployment downloads an artifact and calls SSM Run Command, waits for readiness, rolls back if rollout fails. Deployment requires DEPLOY_ENABLED=true and short-lived lab credentials. The first expanded CI run failed during setup because the referenced Trivy tag lacked the required v prefix. The action was pinned to a verified release commit. The subsequent GitHub workflow completed successfully: lint, tests, Terraform validation and mock plan, Gitleaks, Trivy IaC scan, Docker image build and CRITICAL image gate all passed. Cloud deployment was deliberately skipped. See docs/evidence/ci-verification.txt.
 
 ## 10. Security checks — findings table
 
 | Check | Tool / method | Finding or status | Severity / action |
 |---|---|---|---|
-| Secret scanning | Gitleaks history | Pending CI run | Gate on findings |
-| Image scan | Trivy and ECR | Pending Docker/image build | Gate on critical |
-| IaC scan | Trivy config | Pending CI run | Document and fix/accept |
-| Password | MySQL and app | Length 15, symbol required in code | Live test pending |
+| Secret scanning | Gitleaks history | CI completed successfully; local history scan found no leaks | Gate on findings |
+| Image scan | Trivy and ECR | Docker build and Trivy CRITICAL gate passed in CI; ECR scan pending | Gate on critical |
+| IaC scan | Trivy config | CI step completed; findings require review of logs | Document and fix/accept |
+| Password | MySQL and app | Local checker rejected weak password and accepted compliant sample | Cloud DB enforcement test pending |
 | Network | SG and DB NACL | No public DB/SSH in code | Live test pending |
 | Storage | S3 access/encryption | Private, versioned, encrypted in code | Live test pending |
 | IAM | LabRole / example policy | Broad shared role limitation | Document as lab restriction |
@@ -136,7 +136,7 @@ Docker multi-stage non-root image uses FastAPI. ECR immutable SHA tags and scan-
 
 ## 11. Infrastructure as Code
 
-Terraform modules: network, security, storage, database, cluster, monitoring. Terraform state will be protected on the student's local device and excluded from git. The lock file records signed provider versions. Variant values in terraform.tfvars.example and local terraform.tfvars. Terraform init and validate completed locally. The full architecture mock plan test passed (one test, no AWS resources). Docker Compose configuration parsing succeeded; ten local Python tests passed and Ruff lint/format checks passed. See docs/evidence/local-validation.txt for the test and validation output. Actual apply/destroy/reapply timing is pending.
+Terraform modules: network, security, storage, database, cluster, monitoring. Terraform state will be protected on the student's local device and excluded from git. The lock file records signed provider versions. Variant values in terraform.tfvars.example and local terraform.tfvars. Terraform init and validate completed locally. The full architecture mock plan test passed (one test, no AWS resources). Docker Compose configuration parsing succeeded; ten local Python tests passed and Ruff lint/format checks passed. See docs/evidence/local-validation.txt for the test and validation output. Initial AWS apply created networking, SSM parameters, S3, ECR, monitoring configuration and DB launch templates, but was blocked before EC2 instances were launched. Post-fix live plan showed 20 to add, 2 to change and 0 to destroy. Full apply/reapply timing and cloud service verification remain pending.
 
 ## 12. Monitoring and logging
 
@@ -144,7 +144,7 @@ Terraform defines the CloudWatch dashboard, EC2 CPU >60, ALB target 5xx >20/min,
 
 ## 13. High availability, Well-Architected and cost
 
-Zone drill, database failover, backup restoration, measured RTO/RPO and teardown are pending. The K3s server and NAT are single-zone components, so full independence from failure of their zone is a limitation. Testing a worker-zone failure is distinct from proving loss of any entire AWS zone.
+Zone drill, database failover, backup restoration and measured RTO/RPO are pending. Authorized teardown completed: 67 resources destroyed, zero remaining Terraform state addresses, NAT gateway deleted, zero project VPCs, Elastic IP allocations and live EC2 instances. See docs/evidence/teardown.txt. The K3s server and NAT are single-zone components, so full independence from failure of their zone is a limitation. Testing a worker-zone failure is distinct from proving loss of any entire AWS zone.
 
 **Operational excellence.** IaC, CI, runbook and metrics make operations repeatable; live drill results are pending.
 
@@ -158,11 +158,11 @@ Zone drill, database failover, backup restoration, measured RTO/RPO and teardown
 
 **Sustainability.** Right-sizing, scale-in and teardown avoid unnecessary idle resource consumption.
 
-Preliminary public-rate estimate (us-east-1, 730 hours, before storage, logs, snapshots, data transfer and ALB LCU): five t3.small at about $0.0209/hr = $76.29; NAT at $0.045/hr = $32.85; ALB at $0.0225/hr = $16.43; three public IPv4 at $0.005/hr = $10.95. Approximate subtotal $136.52/month. EKS control plane alone is $73/month at $0.10/hr. The full always-on design exceeds the $40 cap, so lab deployment must be time-limited. AWS Pricing Calculator estimate and actual spend counter must be captured. No cloud resources have been created in this work session.
+Preliminary public-rate estimate (us-east-1, 730 hours, before storage, logs, snapshots, data transfer and ALB LCU): five t3.small at about $0.0209/hr = $76.29; NAT at $0.045/hr = $32.85; ALB at $0.0225/hr = $16.43; three public IPv4 at $0.005/hr = $10.95. Approximate subtotal $136.52/month. EKS control plane alone is $73/month at $0.10/hr. The full always-on design exceeds the $40 cap, so lab deployment must be time-limited. AWS Pricing Calculator estimate and actual spend counter must be captured. A partial deployment created a NAT gateway and other project resources. The student requested no additional paid deployment and authorized teardown. All tracked project resources were removed; actual billing evidence must still be checked in the Learner Lab spend counter because its display may lag.
 
 ## 14. Reflection
 
-The hardest design concern is combining the required multi-AZ workloads, limited Learner Lab permissions, DB replication and a small credit budget. The proposed fallback and short test windows keep the design feasible as a learning exercise. A future deployment should collect objective test timings, fix actual findings, then consider redundant control plane and egress. Actual implementation challenges and personal reflection should be added by the student after running and understanding the project.
+The hardest design concern is combining the required multi-AZ workloads, limited Learner Lab permissions, DB replication and a small credit budget. The proposed fallback and short test windows keep the design feasible as a learning exercise. A future deployment should collect objective test timings, fix actual findings, then consider redundant control plane and egress. Actual implementation challenges included the lab Object Lock API restriction, Windows command quoting and EC2 network-interface conflicts. Those code issues were addressed and tested with Terraform validation, but full cloud apply was stopped to avoid further credit use. The student should add personal reflection after reviewing the code and demonstration.
 
 ### Sources and tools used
 

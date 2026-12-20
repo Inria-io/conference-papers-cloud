@@ -1,0 +1,8 @@
+AUTHORIZED AWS TEARDOWN — ci-kalalo-inriaaltje-3388
+Terraform result: Destroy complete! Resources: 67 destroyed.
+Remaining Terraform state addresses: 0
+NAT gateway status: deleted
+Project Elastic IP allocations: 0
+Project VPCs: 0
+Project live EC2 instances: 0
+AWS spend counter should be checked after billing updates. No new paid deployment was performed.

@@ -1,0 +1,16 @@
+LIVE LOCAL TEST — ci-kalalo-inriaaltje-3388
+UTC: 2026-12-20T09:40:40.8137701Z
+Application: Conference Papers
+Database: mysql
+Storage: local
+Readiness: True
+Created demo paper ID: 1
+Update title: Demo paper: Cloud Infrastructure (verified)
+Uploaded file: sample-paper.pdf
+Download SHA256 matches source: True
+Weak password accepted: False
+Password minimum length: 15
+Synthetic compliant password accepted: True
+Temporary record delete HTTP status: 204
+Demo paper retained for the local presentation.
+No AWS deployment or cloud performance claim is made.

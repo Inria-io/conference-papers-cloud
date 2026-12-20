@@ -1,0 +1,33 @@
+CI Verification — ci-kalalo-inriaaltje-3388
+GitHub run: https://github.com/Inria-io/conference-papers-cloud/actions/runs/50605469602
+Commit: 940d1944e04e6106ffc886329df02b272c9a4e20
+Overall status: completed / success
+
+verify: success
+  Set up job — success
+  Run actions/checkout@v4 — success
+  Run actions/setup-python@v5 — success
+  Run pip install -r requirements-dev.txt — success
+  Run ruff check app tests && ruff format --check app tests — success
+  Run pytest -q — success
+  Run hashicorp/setup-terraform@v3 — success
+  Run terraform -chdir=terraform fmt -check -recursive — success
+  Run terraform -chdir=terraform init -backend=false && terraform -chdir=terraform validate — success
+  Run terraform -chdir=terraform test -var-file=terraform.tfvars.example — success
+  Scan entire git history — success
+  Infrastructure security scan — success
+  Build immutable image — success
+  Image vulnerability gate — success
+  Save verified image — success
+  Run actions/upload-artifact@v4 — success
+  Post Image vulnerability gate — success
+  Post Infrastructure security scan — success
+  Post Run actions/setup-python@v5 — success
+  Post Run actions/checkout@v4 — success
+  Complete job — success
+deploy: skipped
+
+Previous blocked workflow: https://github.com/Inria-io/conference-papers-cloud/actions/runs/50605130858
+Failure: Unable to resolve action `aquasecurity/trivy-action@0.30.0`, unable to find version `0.30.0`
+Resolution: pin Trivy Action to verified release commit.
+Cloud deployment intentionally skipped pending AWS authorization.

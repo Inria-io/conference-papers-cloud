@@ -1,0 +1,79 @@
+PARTIAL AWS DEPLOYMENT AND LOCAL LIVE VERIFICATION
+Project: ci-kalalo-inriaaltje-3388
+Local readiness: {"ready":true,"checks":{"db":true,"storage":true}}
+Local application: {"app":"Conference Papers","db_engine":"mysql","storage_backend":"local","analytics":false}
+Initial apply stopped at S3 GetBucketObjectLockConfiguration (explicit SCP denial). S3 workaround then succeeded; DB EC2 launch stopped at network interface and instance-level security group conflict. Network-interface fix validated; final paid apply was declined.
+Post-fix plan: 20 to add, 2 to change, 0 to destroy.
+Partial Terraform state before authorized teardown:
+data.aws_ami.ubuntu
+data.aws_availability_zones.available
+data.aws_caller_identity.current
+module.database.aws_launch_template.database["primary"]
+module.database.aws_launch_template.database["replica"]
+module.monitoring.aws_cloudwatch_log_group.logs["app"]
+module.monitoring.aws_cloudwatch_log_group.logs["mysql"]
+module.monitoring.aws_cloudwatch_query_definition.request
+module.monitoring.aws_sns_topic.alerts[0]
+module.network.aws_eip.nat[0]
+module.network.aws_internet_gateway.main
+module.network.aws_nat_gateway.main[0]
+module.network.aws_network_acl.db
+module.network.aws_network_acl_rule.db_ingress["app-0"]
+module.network.aws_network_acl_rule.db_ingress["app-1"]
+module.network.aws_network_acl_rule.db_ingress["db-0"]
+module.network.aws_network_acl_rule.db_ingress["db-1"]
+module.network.aws_network_acl_rule.egress
+module.network.aws_network_acl_rule.response
+module.network.aws_route.private["app"]
+module.network.aws_route.private["db"]
+module.network.aws_route.public
+module.network.aws_route_table.tier["app"]
+module.network.aws_route_table.tier["db"]
+module.network.aws_route_table.tier["public"]
+module.network.aws_route_table_association.tier["app-0"]
+module.network.aws_route_table_association.tier["app-1"]
+module.network.aws_route_table_association.tier["db-0"]
+module.network.aws_route_table_association.tier["db-1"]
+module.network.aws_route_table_association.tier["public-0"]
+module.network.aws_route_table_association.tier["public-1"]
+module.network.aws_subnet.tier["app-0"]
+module.network.aws_subnet.tier["app-1"]
+module.network.aws_subnet.tier["db-0"]
+module.network.aws_subnet.tier["db-1"]
+module.network.aws_subnet.tier["public-0"]
+module.network.aws_subnet.tier["public-1"]
+module.network.aws_vpc.main
+module.security.aws_security_group.tier["app"]
+module.security.aws_security_group.tier["db"]
+module.security.aws_security_group.tier["lb"]
+module.security.aws_ssm_parameter.secret["app-key"]
+module.security.aws_ssm_parameter.secret["db-admin"]
+module.security.aws_ssm_parameter.secret["db-ro"]
+module.security.aws_ssm_parameter.secret["db-rw"]
+module.security.aws_ssm_parameter.secret["k3s-token"]
+module.security.aws_ssm_parameter.secret["replication"]
+module.security.aws_vpc_security_group_egress_rule.lb_app
+module.security.aws_vpc_security_group_egress_rule.out["app"]
+module.security.aws_vpc_security_group_egress_rule.out["db"]
+module.security.aws_vpc_security_group_ingress_rule.app
+module.security.aws_vpc_security_group_ingress_rule.cluster_tcp["10250"]
+module.security.aws_vpc_security_group_ingress_rule.cluster_tcp["6443"]
+module.security.aws_vpc_security_group_ingress_rule.db["app"]
+module.security.aws_vpc_security_group_ingress_rule.db["db"]
+module.security.aws_vpc_security_group_ingress_rule.flannel
+module.security.aws_vpc_security_group_ingress_rule.public["443"]
+module.security.aws_vpc_security_group_ingress_rule.public["80"]
+module.security.random_password.secret["app-key"]
+module.security.random_password.secret["db-admin"]
+module.security.random_password.secret["db-ro"]
+module.security.random_password.secret["db-rw"]
+module.security.random_password.secret["k3s-token"]
+module.security.random_password.secret["replication"]
+module.storage.aws_ecr_repository.app
+module.storage.aws_s3_bucket_lifecycle_configuration.data
+module.storage.aws_s3_bucket_public_access_block.data
+module.storage.aws_s3_bucket_server_side_encryption_configuration.data
+module.storage.aws_s3_bucket_versioning.data
+module.storage.terraform_data.bucket
+Project NAT status before cleanup:
+available

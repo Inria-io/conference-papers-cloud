@@ -1,6 +1,6 @@
 # Seven-minute presentation and oral defense guide
 
-This outline is provisional until the cloud demonstration is complete.
+This outline is provisional until the cloud demonstration is complete. Local application tests and the CI workflow are verified; AWS deployment was partial and was cleaned up at the student’s request.
 
 | Time | Slide / activity | Key point |
 |---|---|---|
@@ -28,3 +28,14 @@ This outline is provisional until the cloud demonstration is complete.
 - How do alerts differ from dashboard graphs? Metrics are time series, alarm checks thresholds and states.
 - What prevents a surprise bill? Limited lab session, credit check, single NAT, teardown, cleanup of snapshots, no managed cluster recurring fee.
 - What evidence proves actual deployment? Live endpoints, AWS resources, kubectl output, logs, drill measurements and actual billing snapshots.
+
+## Local demonstration sequence (practice video)
+
+1. Open http://localhost:8000/info and /readyz to show the theme, MySQL and successful readiness checks.
+2. Open http://localhost:8000/docs and GET /api/items. Explain title and abstract as conference-paper metadata.
+3. Open the synthetic demo record and demonstrate its attached sample-paper.pdf, then show the returned file.
+4. Run POST /api/admin/check-password with a synthetic weak password and a compliant sample. Explain the 15-character and symbol rules.
+5. Show the successful GitHub Actions run and its passed checks: https://github.com/Inria-io/conference-papers-cloud/actions/runs/50605469602
+6. Show the architecture diagram and explain the partial AWS deployment and lab restriction recovery. Clearly identify all unexecuted cloud drills.
+
+This sequence is a local practice demo and does not replace the required live cloud demonstration or its recorded failure/alert evidence.
