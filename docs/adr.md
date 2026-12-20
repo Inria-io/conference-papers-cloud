@@ -29,3 +29,8 @@
 **Decision.** Reuse LabInstanceProfile; store app and DB secrets in SSM SecureString, fetch them using instance credentials, create Kubernetes Secret at deploy time; use GitHub's encrypted temporary credential secrets if a CI rollout is authorized.
 **Alternatives.** Dedicated scoped instance roles, OIDC, workload identity, or long-lived credentials.
 **Consequences.** LabRole has broader permissions than our intended app role; document the gap and example least-privilege JSON. Rotate/refresh temporary CI secrets each session. Protect Terraform state as it contains sensitive generated values.
+
+## ADR 6 — S3 Object Lock API restriction in Learner Lab
+**Context.** The lab service control policy explicitly denies s3:GetBucketObjectLockConfiguration. The AWS provider calls this API during refresh of a general-purpose S3 bucket even though Object Lock is not requested. The initial apply created the bucket but stopped on this read.
+**Decision.** Manage the base bucket lifecycle using Terraform's terraform_data and a small idempotent Python AWS CLI helper. It uses HeadBucket with an expected account, CreateBucket only if absent, project tags, and version-aware deletion. Keep versioning, lifecycle, encryption and all four public access blocks as native Terraform AWS resources. Adopt the already-created project bucket via the helper after removing only the obsolete state mapping.
+**Consequences.** The project does not require Object Lock, and never calls that prohibited API. The helper tracks the bucket lifecycle but offers less granular drift detection than a native bucket resource. The exact existing bucket's ownership must be confirmed before migration. Do not weaken lab permissions or delete a different project bucket.

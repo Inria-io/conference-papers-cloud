@@ -47,3 +47,13 @@ Create a new application user with the same DML grants, put the new credential i
 ## CI credentials and configuration
 
 Set GitHub Actions repository variables DEPLOY_ENABLED, PROJECT_BUCKET, K3S_SERVER_ID, ECR_REPOSITORY from Terraform outputs. Store session credentials as GitHub encrypted secrets AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN. These temporary secrets expire. The deploy job runs only on main and requires the enabled flag; disable it before tearing down. For full AWS accounts prefer GitHub OIDC scoped deployment roles.
+
+## Learner Lab S3 restriction recovery
+If an existing project's initial apply failed with an explicit denial of GetBucketObjectLockConfiguration, update the storage module. Confirm the existing project bucket is accessible with HeadBucket and the expected account. Remove only the obsolete aws_s3_bucket state association, then create a fresh plan. The bucket is retained and adopted by terraform_data. Do not delete or recreate the AWS bucket.
+
+```bash
+terraform -chdir=terraform state rm module.storage.aws_s3_bucket.data
+terraform -chdir=terraform plan -var="enable_compute=true" -out=deploy.tfplan
+```
+
+Review the refreshed plan, then apply it. On a fresh installation there is no obsolete state association and no state migration is necessary.

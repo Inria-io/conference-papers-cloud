@@ -49,7 +49,7 @@ AWS operates the physical cloud, hypervisor, managed S3, ECR, ALB, CloudWatch an
 
 ### 2.3 Architecture Decision Records
 
-See docs/adr.md for five ADRs: K3s fallback, single NAT, MySQL GTID, ALB TLS and identity. Actual acceptance depends on verifying the Learner Lab constraints and capturing evidence.
+See docs/adr.md for six ADRs: K3s fallback, single NAT, MySQL GTID, ALB TLS, identity and the Learner Lab S3 API restriction. Actual acceptance depends on verifying the Learner Lab constraints and capturing evidence.
 
 ## 3. Networking
 
@@ -91,7 +91,7 @@ Evidence pending: load graphs, target state, TLS inspection, pod replacement, wo
 
 ## 6. Storage
 
-S3 bucket is account-scoped using the personal prefix, public access blocked, versioning and AES-256 encryption enabled. Attachment objects transition to STANDARD_IA after 30 days and noncurrent versions expire after 14 days. Logical backups expire after 14 days. The application's S3 download returns a 60-second signed URL. MySQL uses its own encrypted data EBS volume and hourly snapshots.
+S3 bucket is account-scoped using the personal prefix, public access blocked, versioning and AES-256 encryption enabled. The initial Learner Lab apply created the bucket but failed on the provider’s prohibited Object Lock configuration read. The base bucket lifecycle is managed by a Terraform-triggered AWS CLI helper using permitted APIs; native Terraform resources configure security, versioning and retention. The existing bucket was confirmed accessible; successful recovery is pending. Attachment objects transition to STANDARD_IA after 30 days and noncurrent versions expire after 14 days. Logical backups expire after 14 days. The application's S3 download returns a 60-second signed URL. MySQL uses its own encrypted data EBS volume and hourly snapshots.
 
 Evidence pending: bucket settings, presigned access and expiry, disk and snapshots.
 
