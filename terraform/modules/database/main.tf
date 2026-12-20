@@ -10,11 +10,18 @@ locals {
   roles = { primary = 0, replica = 1 }
 }
 resource "aws_launch_template" "database" {
-  for_each               = local.roles
-  name                   = "${local.c.prefix}-mysql-${each.key}"
-  image_id               = local.c.ami
-  instance_type          = local.c.instance_type
-  vpc_security_group_ids = [var.sg]
+  for_each      = local.roles
+  name          = "${local.c.prefix}-mysql-${each.key}"
+  image_id      = local.c.ami
+  instance_type = local.c.instance_type
+  network_interfaces {
+    device_index                = 0
+    subnet_id                   = var.subnets[each.value]
+    private_ip_address          = local.ips[each.value]
+    security_groups             = [var.sg]
+    associate_public_ip_address = false
+    delete_on_termination       = true
+  }
   iam_instance_profile { name = local.c.profile }
   metadata_options {
     http_tokens   = "required"
@@ -52,9 +59,7 @@ resource "aws_launch_template" "database" {
   }))
 }
 resource "aws_instance" "db" {
-  for_each   = local.c.enabled ? local.roles : {}
-  subnet_id  = var.subnets[each.value]
-  private_ip = local.ips[each.value]
+  for_each = local.c.enabled ? local.roles : {}
   launch_template {
     id      = aws_launch_template.database[each.key].id
     version = aws_launch_template.database[each.key].latest_version

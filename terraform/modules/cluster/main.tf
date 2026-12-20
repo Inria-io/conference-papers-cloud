@@ -14,11 +14,18 @@ locals {
   server_ip = cidrhost(var.app_cidrs[0], 10)
 }
 resource "aws_launch_template" "node" {
-  for_each               = toset(["server", "agent"])
-  name                   = "${local.c.prefix}-k3s-${each.key}"
-  image_id               = local.c.ami
-  instance_type          = local.c.instance_type
-  vpc_security_group_ids = [var.app_sg]
+  for_each      = toset(["server", "agent"])
+  name          = "${local.c.prefix}-k3s-${each.key}"
+  image_id      = local.c.ami
+  instance_type = local.c.instance_type
+  network_interfaces {
+    device_index                = 0
+    subnet_id                   = each.key == "server" ? var.app_subnets[0] : null
+    private_ip_address          = each.key == "server" ? local.server_ip : null
+    security_groups             = [var.app_sg]
+    associate_public_ip_address = false
+    delete_on_termination       = true
+  }
   iam_instance_profile { name = local.c.profile }
   metadata_options {
     http_tokens                 = "required"
@@ -48,9 +55,7 @@ resource "aws_launch_template" "node" {
   }))
 }
 resource "aws_instance" "server" {
-  count      = local.c.enabled ? 1 : 0
-  subnet_id  = var.app_subnets[0]
-  private_ip = local.server_ip
+  count = local.c.enabled ? 1 : 0
   launch_template {
     id      = aws_launch_template.node["server"].id
     version = aws_launch_template.node["server"].latest_version
